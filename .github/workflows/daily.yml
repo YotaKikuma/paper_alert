@@ -19,9 +19,9 @@ jobs:
       - name: コードをチェックアウト
         uses: actions/checkout@v4
 
-      # Python 3.11 をセットアップし、pip キャッシュを有効化
+      # Python 3.11 をセットアップ（v4はキャッシュ自動検出がないため使用）
       - name: Python 3.11 をセットアップ
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v4
         with:
           python-version: '3.11'
 
