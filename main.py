@@ -470,7 +470,12 @@ def build_teams_payload(paper: dict) -> dict:
                 # style:"positive" はAdaptive Card v1.4で定義されているが、
                 # Teamsのレンダリング環境によっては無視される場合がある
                 "style": "positive",
-            }
+            },
+            {
+                "type":  "Action.OpenUrl",
+                "title": "論文一覧を開く",
+                "url":   "https://paper-alert-ui.vercel.app",
+            },
         ]
 
     # Adaptive Cardのコンテンツ本体を構築する
