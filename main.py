@@ -1,6 +1,7 @@
 import sys
 import os
 import json
+import random
 import time
 import xml.etree.ElementTree as ET
 
@@ -48,13 +49,13 @@ MAX_RESULTS  = 3
 SEARCH_QUERIES = [
     """("protein crystal structure"[tiab] OR "macromolecular crystallography"[tiab] OR "cryo-EM"[tiab] OR "cryo-electron microscopy"[tiab] OR "X-ray crystallography"[tiab]) AND ("structure-function"[tiab] OR "active site"[tiab] OR "binding mechanism"[tiab] OR "molecular mechanism"[tiab] OR "atomic resolution"[tiab])""",
     """("protein expression"[tiab] OR "protein purification"[tiab] OR "recombinant protein"[tiab] OR "protein solubility"[tiab] OR "refolding"[tiab] OR "protein crystallization"[tiab]) AND ("inclusion body"[tiab] OR "solubility tag"[tiab] OR "cell-free expression"[tiab] OR "high-yield"[tiab] OR "rapid purification"[tiab] OR "crystallization screening"[tiab] OR "crystallization condition"[tiab] OR "crystal optimization"[tiab])""",
-    """("small-angle X-ray scattering"[tiab] OR "SAXS"[tiab] OR "analytical ultracentrifugation"[tiab] OR "dynamic light scattering"[tiab] OR "circular dichroism"[tiab] OR "differential scanning fluorimetry"[tiab] OR "DSF"[tiab] OR "differential scanning calorimetry"[tiab] OR "DSC"[tiab] OR "SEC-MALS"[tiab] OR "isothermal titration calorimetry"[tiab] OR "surface plasmon resonance"[tiab]) AND ("protein"[tiab] OR "solution structure"[tiab] OR "oligomeric state"[tiab] OR "thermal stability"[tiab] OR "binding affinity"[tiab] OR "thermodynamics"[tiab])""",
+    """("small-angle X-ray scattering"[tiab] OR "SAXS"[tiab] OR "analytical ultracentrifugation"[tiab] OR "dynamic light scattering"[tiab] OR "circular dichroism"[tiab] OR "differential scanning fluorimetry"[tiab] OR "DSF"[tiab] OR "differential scanning calorimetry"[tiab] OR "DSC"[tiab] OR "SEC-MALS"[tiab] OR "isothermal titration calorimetry"[tiab] OR "surface plasmon resonance"[tiab]) AND ("protein structure"[tiab] OR "protein stability"[tiab] OR "protein folding"[tiab] OR "macromolecule"[tiab] OR "enzyme"[tiab] OR "oligomeric state"[tiab] OR "binding affinity"[tiab] OR "thermodynamics"[tiab])""",
     """("protein engineering"[tiab] OR "rational design"[tiab] OR "directed evolution"[tiab] OR "structure-based design"[tiab] OR "de novo design"[tiab] OR "computational design"[tiab]) AND ("thermostable"[tiab] OR "thermophilic"[tiab] OR "thermostability"[tiab] OR "biocatalysis"[tiab] OR "enzyme engineering"[tiab] OR "plastic degradation"[tiab] OR "PET hydrolase"[tiab] OR "cutinase"[tiab])""",
     """("catalytic mechanism"[tiab] OR "enzyme kinetics"[tiab] OR "allosteric regulation"[tiab] OR "substrate specificity"[tiab]) AND ("conformational change"[tiab] OR "site-directed mutagenesis"[tiab] OR "mutational analysis"[tiab] OR "active site"[tiab] OR "reaction mechanism"[tiab] OR "structure-function relationship"[tiab])""",
     """("AlphaFold"[tiab] OR "AlphaFold3"[tiab] OR "RoseTTAFold"[tiab] OR "ESMFold"[tiab] OR "ColabFold"[tiab] OR "protein language model"[tiab] OR "molecular dynamics"[tiab] OR "MD simulation"[tiab] OR "structure prediction"[tiab]) AND ("protein"[tiab] OR "enzyme"[tiab]) AND ("experimental"[tiab] OR "in vitro"[tiab] OR "biochemical"[tiab] OR "mutagenesis"[tiab])""",
     """("protein-protein interaction"[tiab] OR "protein-ligand interaction"[tiab] OR "protein-DNA interaction"[tiab] OR "protein complex"[tiab]) AND ("co-crystal structure"[tiab] OR "complex structure"[tiab] OR "cryo-EM structure"[tiab] OR "crystal structure"[tiab] OR "binding interface"[tiab])""",
     """("thermophilic"[tiab] OR "hyperthermophilic"[tiab] OR "thermostable"[tiab] OR "extremophile"[tiab] OR "heat-resistant"[tiab] OR "thermoactive"[tiab]) AND ("protein structure"[tiab] OR "crystal structure"[tiab] OR "enzyme"[tiab] OR "characterization"[tiab])""",
-    """("single-stranded DNA-binding protein"[tiab] OR "SSB protein"[tiab] OR "RNase H"[tiab] OR "DNA replication"[tiab] OR "meiosis"[tiab] OR "SPO11"[tiab] OR "Fanconi anemia"[tiab] OR "FANCM"[tiab] OR "kinetochore"[tiab] OR "centromere"[tiab] OR "HP1"[tiab] OR "Aurora B"[tiab] OR "heterochromatin"[tiab] OR "VASH"[tiab] OR "vasohibin"[tiab] OR "SVBP"[tiab]) AND ("crystal structure"[tiab] OR "cryo-EM"[tiab] OR "structure"[tiab] OR "biochemical"[tiab] OR "mechanism"[tiab])""",
+    """("single-stranded DNA-binding protein"[tiab] OR "SSB protein"[tiab] OR "RNase H"[tiab] OR "DNA replication"[tiab] OR "meiosis"[tiab] OR "SPO11"[tiab] OR "Fanconi anemia"[tiab] OR "FANCM"[tiab] OR "kinetochore"[tiab] OR "centromere"[tiab] OR "HP1"[tiab] OR "Aurora B"[tiab] OR "heterochromatin"[tiab] OR "VASH"[tiab] OR "vasohibin"[tiab] OR "SVBP"[tiab]) AND ("crystal structure"[tiab] OR "cryo-EM structure"[tiab] OR "protein structure"[tiab] OR "biochemical analysis"[tiab] OR "molecular mechanism"[tiab] OR "structural basis"[tiab])""",
     """("GREB1"[tiab] OR "GREB1L"[tiab] OR "SGS3"[tiab] OR "RDR6"[tiab] OR "RNA silencing"[tiab] OR "RNAi"[tiab] OR "mycosporine"[tiab] OR "UV-absorbing compound"[tiab] OR "coral symbiont"[tiab] OR "CENP-S"[tiab] OR "CENP-T"[tiab] OR "CENP-W"[tiab] OR "CENP-X"[tiab] OR "IMPACT protein"[tiab] OR "GCN2"[tiab] OR "integrated stress response"[tiab]) AND ("structure"[tiab] OR "biochemical"[tiab] OR "mechanism"[tiab] OR "crystal"[tiab] OR "cryo-EM"[tiab])""",
 ]
 
@@ -165,7 +166,7 @@ def fetch_paper_details(id_list: list[str]) -> list[dict]:
 SYSTEM_PROMPT = """あなたは構造生物学の論文を読む研究者アシスタントです。
 与えられた論文情報をもとに、必ずJSON形式のみで回答してください。
 説明文・前置き・コードブロックは一切出力しないでください。
-この研究室は構造生物学・生化学を専門とし、タンパク質の発現精製・X線結晶解析・クライオEM解析・溶液物性評価を主な手法とする。好熱菌タンパク質・DNA複製修復・染色体分配・植物RNAサイレンシング・プラスチック分解酵素の研究を行っている。"""
+この研究室は構造生物学・生化学を専門とし、タンパク質の発現精製・X線結晶解析・クライオEM解析・溶液物性評価を主な手法とする。好熱菌タンパク質・DNA複製修復・染色体分配・植物RNAサイレンシング・プラスチック分解酵素の研究を行っている。AlphaFold・ESMFold・分子動力学シミュレーションなど計算科学的手法を実験と組み合わせた研究も、研究室に直接関連するためhighと判定すること。"""
 
 def build_user_prompt(paper: dict) -> str:
     """ユーザーメッセージとして渡すプロンプトを構築する"""
@@ -524,16 +525,18 @@ if __name__ == "__main__":
     error_count         = 0       # HTTPエラー・接続エラー件数
     processed_pmids     = set()   # 同一実行内の重複管理（クエリをまたいだ二重処理を防ぐ）
     POST_LIMIT          = 5       # 1実行あたりのTeams投稿上限件数
-    limit_reached       = False   # 投稿上限に達したらTrueにしてクエリループを抜ける
 
     total_queries = len(SEARCH_QUERIES)
 
-    # --- SEARCH_QUERIESを順番に処理する ---
-    for qi, query in enumerate(SEARCH_QUERIES, start=1):
-        # 投稿上限に達していれば残りのクエリをすべてスキップする
-        if limit_reached:
-            break
+    # high判定論文の蓄積先（キー：qi、値：highのpaperリスト）
+    # 第2フェーズで各クエリから均等に1件ずつ投稿するために使用する
+    query_results: dict[int, list[dict]] = {}
 
+    # =========================================================
+    # 第1フェーズ：全クエリの論文を収集・AI判定・Supabase保存
+    # =========================================================
+    print("=== 第1フェーズ：論文収集・AI判定 ===")
+    for qi, query in enumerate(SEARCH_QUERIES, start=1):
         # クエリ先頭50文字を表示してどのクエリを処理しているか把握しやすくする
         print(f"=== Q{qi}/{total_queries}: {query[:50]}... ===")
 
@@ -558,7 +561,7 @@ if __name__ == "__main__":
             # PubMed APIへの連続アクセスを避けるためレート制限対策として1秒待機する
             time.sleep(1)
 
-            # 各論文に対して重複チェック・AI解析・保存・投稿を行う
+            # 各論文に対して重複チェック・AI解析・Supabase保存を行う
             for paper in papers:
                 pmid  = paper.get("pmid", "")
                 title = paper.get("title", "")
@@ -591,31 +594,59 @@ if __name__ == "__main__":
 
                 relevance = paper.get("ai", {}).get("relevance", "low")
 
-                # medium / low の論文はTeams投稿対象外としてスキップする
+                # medium / low の論文はTeams投稿対象外としてカウントのみ行う
                 if relevance in ("medium", "low"):
                     medium_low_count += 1
                     print(f"  [medium/lowスキップ] pmid={pmid} / {title[:60]}")
                     continue
 
-                # 投稿上限に達している場合はフラグを立てて論文ループを抜ける
-                if post_success_count >= POST_LIMIT:
-                    over_limit_count += 1
-                    print(f"  [上限超過スキップ] pmid={pmid} / {title[:60]}")
-                    limit_reached = True
-                    break
-
-                # STEP3: TeamsにAdaptive Card形式で論文を投稿する
-                result = post_to_teams(paper)
-                if result:
-                    post_success_count += 1
-                elif TEAMS_WEBHOOK_URL:
-                    # TEAMS_WEBHOOK_URL未設定による失敗はエラーカウントに含めない
-                    error_count += 1
+                # high判定の論文をクエリごとに蓄積する（第2フェーズで使用）
+                query_results.setdefault(qi, []).append(paper)
 
         except Exception as e:
             # 1クエリが失敗しても残りのクエリの処理を続ける
             print(f"  [クエリエラー] Q{qi} の処理中にエラーが発生しました: {e}")
             error_count += 1
+
+    # =========================================================
+    # 第2フェーズ：各クエリから1件ずつ均等にTeams投稿
+    # =========================================================
+    print("\n=== 第2フェーズ：Teams投稿（各クエリから1件ずつ）===")
+
+    # query_resultsをリスト化してシャッフルし、毎回異なる順序で投稿する
+    query_items = list(query_results.items())
+    random.shuffle(query_items)
+
+    for qi, high_papers in query_items:
+        # すでにPOST_LIMITに達していれば残りの論文はすべてスキップする
+        if post_success_count >= POST_LIMIT:
+            # 残った未投稿のhigh論文をover_limit_countに加算する
+            over_limit_count += len(high_papers)
+            for paper in high_papers:
+                pmid  = paper.get("pmid", "")
+                title = paper.get("title", "")
+                print(f"  [上限超過スキップ] pmid={pmid} / {title[:60]}")
+            continue
+
+        # 各クエリの先頭1件のみTeams投稿する（均等投稿）
+        paper = high_papers[0]
+        pmid  = paper.get("pmid", "")
+        title = paper.get("title", "")
+
+        # STEP3: TeamsにAdaptive Card形式で論文を投稿する
+        result = post_to_teams(paper)
+        if result:
+            post_success_count += 1
+        elif TEAMS_WEBHOOK_URL:
+            # TEAMS_WEBHOOK_URL未設定による失敗はエラーカウントに含めない
+            error_count += 1
+
+        # 2件目以降のhigh論文はover_limit_countに加算する（今回は投稿しない）
+        for paper in high_papers[1:]:
+            over_limit_count += 1
+            pmid  = paper.get("pmid", "")
+            title = paper.get("title", "")
+            print(f"  [上限超過スキップ] pmid={pmid} / {title[:60]}")
 
     # --- 全クエリ処理後にサマリーを出力する ---
     print("=" * 60)
