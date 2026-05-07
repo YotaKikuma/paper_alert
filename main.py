@@ -252,11 +252,25 @@ def is_already_posted(pmid: str) -> bool:
         return False
 
 
-def save_to_supabase(pmid: str) -> bool:
-    """Teams投稿が成功した論文のPMIDをSupabaseのpapersテーブルに保存する。成功時True"""
+def save_to_supabase(pmid: str, paper: dict) -> bool:
+    """論文のPMIDと詳細情報をSupabaseのpapersテーブルに保存する。成功時True"""
     try:
-        # idとcreated_atはDB側で自動生成されるため、pmidのみ指定する
-        supabase.table("papers").insert({"pmid": pmid}).execute()
+        # idとcreated_atはDB側で自動生成されるため、指定しない
+        ai = paper.get("ai", {})
+        supabase.table("papers").insert({
+            "pmid":        pmid,
+            "title":       paper.get("title"),
+            "title_ja":    ai.get("title_ja"),
+            "summary_ja":  ai.get("summary_ja"),
+            "journal":     paper.get("journal"),
+            "pub_year":    paper.get("pub_year"),
+            "authors":     paper.get("authors"),
+            "url":         paper.get("url"),
+            "query_num":   paper.get("query_num"),
+            "query_label": paper.get("query_label"),
+            "relevance":   ai.get("relevance"),
+            "reason":      ai.get("reason"),
+        }).execute()
         print(f"  [Supabase保存] pmid={pmid} を登録しました")
         return True
     except Exception as e:
@@ -585,7 +599,7 @@ if __name__ == "__main__":
                 # JSONパースエラー・APIエラーの場合は保存せず次回再試行できるようにする
                 ai_reason = paper.get("ai", {}).get("reason", "")
                 if "JSONパースエラー" not in ai_reason and "APIエラー" not in ai_reason:
-                    save_to_supabase(pmid)
+                    save_to_supabase(pmid, paper)
                     # 同一実行内の重複管理セットに追加する
                     processed_pmids.add(pmid)
                 else:
