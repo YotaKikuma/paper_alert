@@ -1,6 +1,7 @@
 import sys
 import os
 import json
+import time
 import xml.etree.ElementTree as ET
 
 import requests
@@ -19,6 +20,16 @@ TEAMS_WEBHOOK_URL = os.getenv("TEAMS_WEBHOOK_URL")
 SUPABASE_URL      = os.getenv("SUPABASE_URL")
 SUPABASE_KEY      = os.getenv("SUPABASE_KEY")
 
+# 必須環境変数が未設定の場合は起動直後に終了する（フェイルファスト）
+missing = [k for k, v in {
+    "OPENAI_API_KEY": OPENAI_API_KEY,
+    "SUPABASE_URL":   SUPABASE_URL,
+    "SUPABASE_KEY":   SUPABASE_KEY,
+}.items() if not v]
+if missing:
+    print(f"[致命的エラー] 以下の環境変数が設定されていません: {', '.join(missing)}")
+    sys.exit(1)
+
 # ===== OpenAI APIクライアントの初期化 =====
 openai_client = OpenAI(api_key=OPENAI_API_KEY)
 OPENAI_MODEL  = "gpt-4o-mini"
@@ -30,9 +41,22 @@ supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 ESEARCH_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
 EFETCH_URL  = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
 
-# 検索キーワードと取得件数
-SEARCH_QUERY = "cryo-EM structure"
-MAX_RESULTS  = 5
+# 1クエリあたりの最大取得件数
+MAX_RESULTS  = 3
+
+# 各テーマごとの検索クエリリスト
+SEARCH_QUERIES = [
+    """("protein crystal structure"[tiab] OR "macromolecular crystallography"[tiab] OR "cryo-EM"[tiab] OR "cryo-electron microscopy"[tiab] OR "X-ray crystallography"[tiab]) AND ("structure-function"[tiab] OR "active site"[tiab] OR "binding mechanism"[tiab] OR "molecular mechanism"[tiab] OR "atomic resolution"[tiab])""",
+    """("protein expression"[tiab] OR "protein purification"[tiab] OR "recombinant protein"[tiab] OR "protein solubility"[tiab] OR "refolding"[tiab] OR "protein crystallization"[tiab]) AND ("inclusion body"[tiab] OR "solubility tag"[tiab] OR "cell-free expression"[tiab] OR "high-yield"[tiab] OR "rapid purification"[tiab] OR "crystallization screening"[tiab] OR "crystallization condition"[tiab] OR "crystal optimization"[tiab])""",
+    """("small-angle X-ray scattering"[tiab] OR "SAXS"[tiab] OR "analytical ultracentrifugation"[tiab] OR "dynamic light scattering"[tiab] OR "circular dichroism"[tiab] OR "differential scanning fluorimetry"[tiab] OR "DSF"[tiab] OR "differential scanning calorimetry"[tiab] OR "DSC"[tiab] OR "SEC-MALS"[tiab] OR "isothermal titration calorimetry"[tiab] OR "surface plasmon resonance"[tiab]) AND ("protein"[tiab] OR "solution structure"[tiab] OR "oligomeric state"[tiab] OR "thermal stability"[tiab] OR "binding affinity"[tiab] OR "thermodynamics"[tiab])""",
+    """("protein engineering"[tiab] OR "rational design"[tiab] OR "directed evolution"[tiab] OR "structure-based design"[tiab] OR "de novo design"[tiab] OR "computational design"[tiab]) AND ("thermostable"[tiab] OR "thermophilic"[tiab] OR "thermostability"[tiab] OR "biocatalysis"[tiab] OR "enzyme engineering"[tiab] OR "plastic degradation"[tiab] OR "PET hydrolase"[tiab] OR "cutinase"[tiab])""",
+    """("catalytic mechanism"[tiab] OR "enzyme kinetics"[tiab] OR "allosteric regulation"[tiab] OR "substrate specificity"[tiab]) AND ("conformational change"[tiab] OR "site-directed mutagenesis"[tiab] OR "mutational analysis"[tiab] OR "active site"[tiab] OR "reaction mechanism"[tiab] OR "structure-function relationship"[tiab])""",
+    """("AlphaFold"[tiab] OR "AlphaFold3"[tiab] OR "RoseTTAFold"[tiab] OR "ESMFold"[tiab] OR "ColabFold"[tiab] OR "protein language model"[tiab] OR "molecular dynamics"[tiab] OR "MD simulation"[tiab] OR "structure prediction"[tiab]) AND ("protein"[tiab] OR "enzyme"[tiab]) AND ("experimental"[tiab] OR "in vitro"[tiab] OR "biochemical"[tiab] OR "mutagenesis"[tiab])""",
+    """("protein-protein interaction"[tiab] OR "protein-ligand interaction"[tiab] OR "protein-DNA interaction"[tiab] OR "protein complex"[tiab]) AND ("co-crystal structure"[tiab] OR "complex structure"[tiab] OR "cryo-EM structure"[tiab] OR "crystal structure"[tiab] OR "binding interface"[tiab])""",
+    """("thermophilic"[tiab] OR "hyperthermophilic"[tiab] OR "thermostable"[tiab] OR "extremophile"[tiab] OR "heat-resistant"[tiab] OR "thermoactive"[tiab]) AND ("protein structure"[tiab] OR "crystal structure"[tiab] OR "enzyme"[tiab] OR "characterization"[tiab])""",
+    """("single-stranded DNA-binding protein"[tiab] OR "SSB protein"[tiab] OR "RNase H"[tiab] OR "DNA replication"[tiab] OR "meiosis"[tiab] OR "SPO11"[tiab] OR "Fanconi anemia"[tiab] OR "FANCM"[tiab] OR "kinetochore"[tiab] OR "centromere"[tiab] OR "HP1"[tiab] OR "Aurora B"[tiab] OR "heterochromatin"[tiab] OR "VASH"[tiab] OR "vasohibin"[tiab] OR "SVBP"[tiab]) AND ("crystal structure"[tiab] OR "cryo-EM"[tiab] OR "structure"[tiab] OR "biochemical"[tiab] OR "mechanism"[tiab])""",
+    """("GREB1"[tiab] OR "GREB1L"[tiab] OR "SGS3"[tiab] OR "RDR6"[tiab] OR "RNA silencing"[tiab] OR "RNAi"[tiab] OR "mycosporine"[tiab] OR "UV-absorbing compound"[tiab] OR "coral symbiont"[tiab] OR "CENP-S"[tiab] OR "CENP-T"[tiab] OR "CENP-W"[tiab] OR "CENP-X"[tiab] OR "IMPACT protein"[tiab] OR "GCN2"[tiab] OR "integrated stress response"[tiab]) AND ("structure"[tiab] OR "biochemical"[tiab] OR "mechanism"[tiab] OR "crystal"[tiab] OR "cryo-EM"[tiab])""",
+]
 
 
 # ===== STEP1: PubMedから論文を取得する関数群 =====
@@ -108,10 +132,11 @@ def fetch_paper_details(id_list: list[str]) -> list[dict]:
 
 # ===== STEP2: OpenAI APIで要約・関連度判定を行う関数 =====
 
-# システムプロンプト：役割とJSON出力の指示を固定する
+# システムプロンプト：役割・JSON出力指示・研究室コンテキストを固定する
 SYSTEM_PROMPT = """あなたは構造生物学の論文を読む研究者アシスタントです。
 与えられた論文情報をもとに、必ずJSON形式のみで回答してください。
-説明文・前置き・コードブロックは一切出力しないでください。"""
+説明文・前置き・コードブロックは一切出力しないでください。
+この研究室は構造生物学・生化学を専門とし、タンパク質の発現精製・X線結晶解析・クライオEM解析・溶液物性評価を主な手法とする。好熱菌タンパク質・DNA複製修復・染色体分配・植物RNAサイレンシング・プラスチック分解酵素の研究を行っている。"""
 
 def build_user_prompt(paper: dict) -> str:
     """ユーザーメッセージとして渡すプロンプトを構築する"""
@@ -128,8 +153,8 @@ def build_user_prompt(paper: dict) -> str:
 - reason    : 関連度の判定理由（1文、日本語）
 
 ## 関連度の判定基準
-- high  : 構造生物学・cryo-EM・タンパク質構造解析に直接関連する
-- medium: 間接的に関連する（例：膜タンパク質・薬物設計など）
+- high  : 研究室コンテキストに直接関連する
+- medium: 間接的に関連する
 - low   : ほぼ関連しない
 """
 
@@ -179,35 +204,6 @@ def analyze_with_openai(paper: dict) -> dict:
         }
 
 
-# ===== 表示用の関数 =====
-
-# 関連度に応じた表示ラベル
-RELEVANCE_LABEL = {
-    "high":   "★★★ 高",
-    "medium": "★★☆ 中",
-    "low":    "★☆☆ 低",
-}
-
-def display_papers(papers: list[dict]) -> None:
-    """取得・解析した論文情報をターミナルに整形して表示する"""
-    print(f"\n{'='*60}")
-    print(f"  検索キーワード: {SEARCH_QUERY}  /  取得件数: {len(papers)}件")
-    print(f"{'='*60}\n")
-
-    for i, paper in enumerate(papers, start=1):
-        ai = paper.get("ai", {})
-        relevance_label = RELEVANCE_LABEL.get(ai.get("relevance", "low"), "不明")
-
-        print(f"【{i}】{paper['title']}")
-        print(f"  著者      : {paper['authors']}")
-        print(f"  URL       : {paper['url']}")
-        print(f"  日本語題名: {ai.get('title_ja', '―')}")
-        print(f"  要約      : {ai.get('summary_ja', '―')}")
-        print(f"  関連度    : {relevance_label}")
-        print(f"  判定理由  : {ai.get('reason', '―')}")
-        print()
-
-
 # ===== STEP4: Supabaseによる重複チェック・保存関数 =====
 
 def is_already_posted(pmid: str) -> bool:
@@ -235,6 +231,13 @@ def save_to_supabase(pmid: str) -> bool:
 
 
 # ===== STEP3: Microsoft Teamsに論文を投稿する関数 =====
+
+# 関連度に応じた表示ラベル（Teams投稿カードで使用）
+RELEVANCE_LABEL = {
+    "high":   "★★★ 高",
+    "medium": "★★☆ 中",
+    "low":    "★☆☆ 低",
+}
 
 # Teams Webhookに送信するAdaptive Card形式のペイロードを組み立てる
 def build_teams_payload(paper: dict) -> dict:
@@ -336,51 +339,108 @@ def post_to_teams(paper: dict) -> bool:
 
 # ===== メイン処理 =====
 if __name__ == "__main__":
-    # --- STEP1: PubMedから論文を取得 ---
-    print("PubMedから論文を取得中...")
-    id_list = search_pubmed(SEARCH_QUERY, MAX_RESULTS)
-    papers  = fetch_paper_details(id_list)
-    print(f"  → {len(papers)}件取得完了\n")
 
-    # --- STEP4（前半）: Supabaseで重複チェックし、未処理の論文だけを絞り込む ---
-    print("Supabaseで重複チェック中...")
-    new_papers = []
-    for paper in papers:
-        pmid = paper.get("pmid", "")
-        if is_already_posted(pmid):
-            print(f"  [スキップ] pmid={pmid} はすでに投稿済みです")
-        else:
-            new_papers.append(paper)
-    print(f"  → 新規論文: {len(new_papers)}件 / 取得: {len(papers)}件\n")
+    # --- カウンター変数の初期化 ---
+    post_success_count  = 0       # Teams投稿成功件数
+    over_limit_count    = 0       # 投稿上限超過スキップ件数
+    medium_low_count    = 0       # medium/lowスキップ件数
+    supabase_skip_count = 0       # Supabase重複スキップ件数
+    error_count         = 0       # HTTPエラー・接続エラー件数
+    processed_pmids     = set()   # 同一実行内の重複管理（クエリをまたいだ二重処理を防ぐ）
+    POST_LIMIT          = 5       # 1実行あたりのTeams投稿上限件数
+    limit_reached       = False   # 投稿上限に達したらTrueにしてクエリループを抜ける
 
-    if not new_papers:
-        print("新規論文はありませんでした。処理を終了します。")
-    else:
-        # --- STEP2: 新規論文のみ OpenAI APIで解析 ---
-        print("OpenAI APIで要約・関連度を解析中...")
-        for i, paper in enumerate(new_papers, start=1):
-            print(f"  ({i}/{len(new_papers)}) {paper['title'][:50]}...")
-            paper["ai"] = analyze_with_openai(paper)
-        print("  → 解析完了\n")
+    total_queries = len(SEARCH_QUERIES)
 
-        # --- 結果を表示 ---
-        display_papers(new_papers)
+    # --- SEARCH_QUERIESを順番に処理する ---
+    for qi, query in enumerate(SEARCH_QUERIES, start=1):
+        # 投稿上限に達していれば残りのクエリをすべてスキップする
+        if limit_reached:
+            break
 
-        # --- STEP3 + STEP4（後半）: 関連度が high / medium の論文を Teams に投稿し、成功したら Supabase に保存 ---
-        # "low" の論文はノイズになるため送信対象外とする
-        target_papers = [p for p in new_papers if p.get("ai", {}).get("relevance") in ("high", "medium")]
+        # クエリ先頭50文字を表示してどのクエリを処理しているか把握しやすくする
+        print(f"=== Q{qi}/{total_queries}: {query[:50]}... ===")
 
-        print(f"{'='*60}")
-        print(f"Teams投稿対象: {len(target_papers)}件 / 新規: {len(new_papers)}件")
-        print(f"{'='*60}\n")
+        try:
+            # STEP1: PubMedで論文IDを取得する
+            id_list = search_pubmed(query, MAX_RESULTS)
 
-        if not target_papers:
-            print("投稿対象の論文がありませんでした。")
-        else:
-            success_count = 0
-            for paper in target_papers:
-                if post_to_teams(paper):
-                    success_count += 1
-                    # Teams投稿が成功した論文のみ Supabase に保存して二重投稿を防ぐ
-                    save_to_supabase(paper.get("pmid", ""))
-            print(f"\n投稿完了: {success_count}/{len(target_papers)}件 送信成功")
+            # 検索結果が0件の場合はこのクエリの処理をスキップする
+            if not id_list:
+                print(f"  [0件] Q{qi} の検索結果が0件でした。スキップします。")
+                continue
+
+            # STEP1: 取得したIDから論文詳細を取得する
+            papers = fetch_paper_details(id_list)
+
+            # PubMed APIへの連続アクセスを避けるためレート制限対策として1秒待機する
+            time.sleep(1)
+
+            # 各論文に対して重複チェック・AI解析・保存・投稿を行う
+            for paper in papers:
+                pmid  = paper.get("pmid", "")
+                title = paper.get("title", "")
+
+                # 同一実行内の重複チェック（すでに処理済みのPMIDは出力なしでスキップ）
+                if pmid in processed_pmids:
+                    continue
+
+                # Supabase重複チェック（過去の実行で投稿済みならスキップ）
+                if is_already_posted(pmid):
+                    supabase_skip_count += 1
+                    continue
+
+                # STEP2: OpenAI APIで要約・関連度を解析する
+                paper["ai"] = analyze_with_openai(paper)
+
+                # API負荷軽減のため1秒待機する
+                time.sleep(1)
+
+                # STEP4: AI判定が正常に完了した場合のみSupabaseに保存する
+                # JSONパースエラー・APIエラーの場合は保存せず次回再試行できるようにする
+                ai_reason = paper.get("ai", {}).get("reason", "")
+                if "JSONパースエラー" not in ai_reason and "APIエラー" not in ai_reason:
+                    save_to_supabase(pmid)
+                    # 同一実行内の重複管理セットに追加する
+                    processed_pmids.add(pmid)
+                else:
+                    print(f"  [保存スキップ] AI判定失敗のため次回再試行: pmid={pmid}")
+                    processed_pmids.add(pmid)  # 同一実行内の二重AI判定を防ぐ
+
+                relevance = paper.get("ai", {}).get("relevance", "low")
+
+                # medium / low の論文はTeams投稿対象外としてスキップする
+                if relevance in ("medium", "low"):
+                    medium_low_count += 1
+                    print(f"  [medium/lowスキップ] pmid={pmid} / {title[:60]}")
+                    continue
+
+                # 投稿上限に達している場合はフラグを立てて論文ループを抜ける
+                if post_success_count >= POST_LIMIT:
+                    over_limit_count += 1
+                    print(f"  [上限超過スキップ] pmid={pmid} / {title[:60]}")
+                    limit_reached = True
+                    break
+
+                # STEP3: TeamsにAdaptive Card形式で論文を投稿する
+                result = post_to_teams(paper)
+                if result:
+                    post_success_count += 1
+                elif TEAMS_WEBHOOK_URL:
+                    # TEAMS_WEBHOOK_URL未設定による失敗はエラーカウントに含めない
+                    error_count += 1
+
+        except Exception as e:
+            # 1クエリが失敗しても残りのクエリの処理を続ける
+            print(f"  [クエリエラー] Q{qi} の処理中にエラーが発生しました: {e}")
+            error_count += 1
+
+    # --- 全クエリ処理後にサマリーを出力する ---
+    print("=" * 60)
+    print("【実行サマリー】")
+    print(f"Teams投稿成功         : {post_success_count}件")
+    print(f"投稿上限超過スキップ  : {over_limit_count}件（high論文だが未投稿）")
+    print(f"medium/lowスキップ    : {medium_low_count}件")
+    print(f"Supabase重複スキップ  : {supabase_skip_count}件")
+    print(f"エラー件数            : {error_count}件")
+    print("=" * 60)
