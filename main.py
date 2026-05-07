@@ -58,6 +58,20 @@ SEARCH_QUERIES = [
     """("GREB1"[tiab] OR "GREB1L"[tiab] OR "SGS3"[tiab] OR "RDR6"[tiab] OR "RNA silencing"[tiab] OR "RNAi"[tiab] OR "mycosporine"[tiab] OR "UV-absorbing compound"[tiab] OR "coral symbiont"[tiab] OR "CENP-S"[tiab] OR "CENP-T"[tiab] OR "CENP-W"[tiab] OR "CENP-X"[tiab] OR "IMPACT protein"[tiab] OR "GCN2"[tiab] OR "integrated stress response"[tiab]) AND ("structure"[tiab] OR "biochemical"[tiab] OR "mechanism"[tiab] OR "crystal"[tiab] OR "cryo-EM"[tiab])""",
 ]
 
+# 各クエリに対応する人間が読みやすいラベル（ログ・投稿カードに使用）
+QUERY_LABELS = [
+    "Q1 | 構造解析",
+    "Q2 | 発現・精製",
+    "Q3 | 溶液物性",
+    "Q4 | タンパク質設計",
+    "Q5 | 機能解析",
+    "Q6 | AI・計算科学",
+    "Q7 | 複合体・相互作用",
+    "Q8 | 好熱菌",
+    "Q9 | DNA複製・修復",
+    "Q10 | 研究室固有テーマ",
+]
+
 
 # ===== STEP1: PubMedから論文を取得する関数群 =====
 
@@ -118,6 +132,19 @@ def fetch_paper_details(id_list: list[str]) -> list[dict]:
         if not abstract:
             abstract = "アブストラクトなし"
 
+        # ジャーナル名をMedlineTA要素から取得する
+        journal_el = article.find(".//MedlineTA")
+        journal = journal_el.text if journal_el is not None else "不明"
+
+        # 発行年をPubDate > Year要素から取得する
+        # Year要素が存在しない場合はMedlineDateの先頭4文字を使用する
+        year_el = article.find(".//PubDate/Year")
+        if year_el is not None:
+            pub_year = year_el.text
+        else:
+            medline_date_el = article.find(".//PubDate/MedlineDate")
+            pub_year = medline_date_el.text[:4] if medline_date_el is not None else "不明"
+
         # pmid はSupabaseでの重複チェックに使用するため戻り値に含める
         papers.append({
             "pmid":     pmid,
@@ -125,6 +152,8 @@ def fetch_paper_details(id_list: list[str]) -> list[dict]:
             "authors":  author_str,
             "url":      url,
             "abstract": abstract,
+            "journal":  journal,
+            "pub_year": pub_year,
         })
 
     return papers
@@ -148,7 +177,11 @@ def build_user_prompt(paper: dict) -> str:
 
 ## 出力するJSONのキーと内容
 - title_ja  : タイトルの日本語訳
-- summary_ja: アブストラクトの3行日本語要約（改行なしで1文に収める）
+- summary_ja: 以下の4点を含む5文程度の日本語要約（改行なしで続けて書くこと）
+    1. 研究の背景・目的（なぜこの研究をしたか）
+    2. 使用した手法・アプローチ
+    3. 主要な発見・結果
+    4. 研究の意義・応用可能性
 - relevance : "high" / "medium" / "low" のいずれか
 - reason    : 関連度の判定理由（1文、日本語）
 
@@ -242,50 +275,197 @@ RELEVANCE_LABEL = {
 # Teams Webhookに送信するAdaptive Card形式のペイロードを組み立てる
 def build_teams_payload(paper: dict) -> dict:
     """1論文分のTeams投稿ペイロード（Adaptive Card形式）を生成して返す"""
-    ai = paper.get("ai", {})
+    ai              = paper.get("ai", {})
     relevance_label = RELEVANCE_LABEL.get(ai.get("relevance", "low"), "不明")
+    query_label     = paper.get("query_label", "")
 
-    # 各TextBlockに実際の論文データを埋め込む
-    # "wrap": true により長文でも途切れずに表示される
+    # 著者表示：最初の1名+"et al."に短縮する
+    # 著者不明・空・1名のみの場合はそのまま表示する
+    raw_authors = paper.get("authors", "")
+    if not raw_authors or raw_authors == "著者不明":
+        author_display = raw_authors or "著者不明"
+    else:
+        author_parts = [a.strip() for a in raw_authors.split(",") if a.strip()]
+        author_display = author_parts[0] + " et al." if len(author_parts) > 1 else author_parts[0]
+
+    # ===== ヘッダー部分 =====
+    # style:"emphasis" のContainerで背景色をつけて視認性を確保する
+    header_items = []
+
+    # クエリラベルが空でない場合のみ表示する
+    if query_label:
+        header_items.append({
+            "type":     "TextBlock",
+            "text":     query_label,
+            "size":     "Small",
+            "isSubtle": True,
+            "spacing":  "None",
+        })
+
+    # 英語タイトルを大きく太く表示する
+    header_items.append({
+        "type":    "TextBlock",
+        "text":    paper.get("title", "タイトル不明"),
+        "size":    "Large",
+        "weight":  "Bolder",
+        "wrap":    True,
+        "spacing": "Small",
+    })
+
+    header_container = {
+        "type":  "Container",
+        "style": "emphasis",  # 背景色を付与してヘッダーとして強調する
+        "items": header_items,
+    }
+
+    # ===== メタ情報部分 =====
+    # ジャーナル名と発行年を左右に横並びで表示する
+    meta_columnset = {
+        "type":    "ColumnSet",
+        "spacing": "Small",
+        "columns": [
+            {
+                "type":  "Column",
+                "width": "stretch",
+                "items": [{
+                    "type":     "TextBlock",
+                    "text":     paper.get("journal", "不明"),
+                    "isSubtle": True,
+                    "size":     "Small",
+                }],
+            },
+            {
+                "type":  "Column",
+                "width": "auto",
+                "items": [{
+                    "type":                "TextBlock",
+                    "text":                str(paper.get("pub_year", "不明")),
+                    "isSubtle":            True,
+                    "size":                "Small",
+                    "horizontalAlignment": "Right",
+                }],
+            },
+        ],
+    }
+
+    # 著者表示（短縮済み）
+    author_block = {
+        "type":     "TextBlock",
+        "text":     author_display,
+        "isSubtle": True,
+        "size":     "Small",
+        "wrap":     True,
+        "spacing":  "None",
+    }
+
+    # 日本語タイトルを太字で表示する
+    title_ja_block = {
+        "type":    "TextBlock",
+        "text":    ai.get("title_ja", "―"),
+        "weight":  "Bolder",
+        "wrap":    True,
+        "spacing": "Small",
+    }
+
+    # ===== 区切り線（メタ情報と要約の間）=====
+    separator_1 = {
+        "type":      "TextBlock",
+        "text":      " ",
+        "separator": True,
+        "spacing":   "Medium",
+    }
+
+    # ===== 要約部分 =====
+    summary_label = {
+        "type":    "TextBlock",
+        "text":    "Abstract",
+        "size":    "Small",
+        "weight":  "Bolder",
+        "spacing": "None",
+    }
+
+    summary_body = {
+        "type":    "TextBlock",
+        "text":    ai.get("summary_ja", "―"),
+        "size":    "Default",
+        "wrap":    True,
+        "spacing": "Small",
+    }
+
+    # ===== 区切り線（要約とフッターの間）=====
+    separator_2 = {
+        "type":      "TextBlock",
+        "text":      " ",
+        "separator": True,
+        "spacing":   "Medium",
+    }
+
+    # ===== フッター部分 =====
+    # 関連度と判定理由を左右に横並びで表示する
+    footer_columnset = {
+        "type":    "ColumnSet",
+        "spacing": "Small",
+        "columns": [
+            {
+                "type":  "Column",
+                "width": "auto",
+                "items": [{
+                    "type":   "TextBlock",
+                    "text":   relevance_label,
+                    "weight": "Bolder",
+                }],
+            },
+            {
+                "type":  "Column",
+                "width": "stretch",
+                "items": [{
+                    "type":     "TextBlock",
+                    "text":     ai.get("reason", "―"),
+                    "isSubtle": True,
+                    "size":     "Small",
+                    "wrap":     True,
+                }],
+            },
+        ],
+    }
+
+    # ===== カード本文の組み立て =====
     body = [
-        {
-            "type": "TextBlock",
-            "text": f"📄 {paper['title']}",
-            "weight": "Bolder",
-            "size": "Medium",
-            "wrap": True,
-        },
-        {
-            "type": "TextBlock",
-            "text": f"🇯🇵 {ai.get('title_ja', '―')}",
-            "wrap": True,
-        },
-        {
-            "type": "TextBlock",
-            "text": f"👤 {paper['authors']}",
-            "wrap": True,
-        },
-        {
-            "type": "TextBlock",
-            "text": f"🔗 {paper['url']}",
-            "wrap": True,
-        },
-        {
-            "type": "TextBlock",
-            "text": f"📝 {ai.get('summary_ja', '―')}",
-            "wrap": True,
-        },
-        {
-            "type": "TextBlock",
-            "text": f"🔍 関連度：{relevance_label}",
-            "wrap": True,
-        },
-        {
-            "type": "TextBlock",
-            "text": f"💡 {ai.get('reason', '―')}",
-            "wrap": True,
-        },
+        header_container,
+        meta_columnset,
+        author_block,
+        title_ja_block,
+        separator_1,
+        summary_label,
+        summary_body,
+        separator_2,
+        footer_columnset,
     ]
+
+    # ===== アクションボタン =====
+    # URLが不明または空の場合はactionsセクション自体を省略する
+    url = paper.get("url", "")
+    actions = []
+    if url and url != "URL不明":
+        actions = [
+            {
+                "type":  "Action.OpenUrl",
+                "title": "PubMedで論文を開く",
+                "url":   url,
+                # style:"positive" はAdaptive Card v1.4で定義されているが、
+                # Teamsのレンダリング環境によっては無視される場合がある
+                "style": "positive",
+            }
+        ]
+
+    # Adaptive Cardのコンテンツ本体を構築する
+    card_content = {
+        "type":    "AdaptiveCard",
+        "version": "1.4",
+        "body":    body,
+    }
+    if actions:
+        card_content["actions"] = actions
 
     # Teams ワークフロー（Power Automate）対応のAdaptive Card形式
     # {"text": "..."} では "Attachments is null" エラーになるため、この形式を使用する
@@ -294,11 +474,7 @@ def build_teams_payload(paper: dict) -> dict:
         "attachments": [
             {
                 "contentType": "application/vnd.microsoft.card.adaptive",
-                "content": {
-                    "type": "AdaptiveCard",
-                    "version": "1.2",
-                    "body": body,
-                },
+                "content":     card_content,
             }
         ],
     }
@@ -372,6 +548,12 @@ if __name__ == "__main__":
 
             # STEP1: 取得したIDから論文詳細を取得する
             papers = fetch_paper_details(id_list)
+
+            # 各paperにクエリ番号とラベルを付与する（ログ・投稿カードで使用）
+            query_label = QUERY_LABELS[qi - 1] if qi <= len(QUERY_LABELS) else f"Q{qi}"
+            for paper in papers:
+                paper["query_num"]   = qi
+                paper["query_label"] = query_label
 
             # PubMed APIへの連続アクセスを避けるためレート制限対策として1秒待機する
             time.sleep(1)
