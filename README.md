@@ -27,9 +27,9 @@
 ```
 PubMed API
     │
-    │ 毎朝JST 7時（GitHub Actions）
+    │ 毎朝JST 7時頃（Google Apps Script → GitHub Actions）
     ▼
-10テーマの最新論文を自動取得（各クエリ最大3件）
+10テーマの最新論文を自動取得（各クエリ最大5件）
     │
     ▼
 OpenAI GPT-4o-mini
@@ -55,7 +55,7 @@ Microsoft Teams           WebUI
 | 論文取得 | PubMed API（ESearch / EFetch） |
 | データベース | Supabase（PostgreSQL） |
 | 通知 | Microsoft Teams（Adaptive Card形式） |
-| 自動実行 | GitHub Actions（毎日JST朝7時） |
+| 自動実行 | Google Apps Script + GitHub Actions |
 | WebUI | Next.js + Vercel（別リポジトリ） |
 
 ---
@@ -106,9 +106,20 @@ python main.py
 
 ---
 
-## GitHub Actions 自動実行
+## 自動実行の仕組み
 
-`.github/workflows/` に設定済みで、毎日JST朝7時に自動実行されます。
+毎朝JST 7時頃にGoogle Apps Script（GAS）がGitHub APIを叩き、`repository_dispatch` イベントでGitHub Actionsを起動します。
+
+```
+Google Apps Script
+    │ 毎朝JST 7時頃に自動実行
+    │ GitHub API（repository_dispatch）
+    ▼
+GitHub Actions
+    │
+    ▼
+main.py 実行
+```
 
 GitHub Secretsに以下を登録してください：
 
@@ -130,7 +141,7 @@ paper_alert/
 ├── .env                             # 環境変数（gitignore済み）
 ├── .github/
 │   └── workflows/
-│       └── paper_alert.yml          # GitHub Actions設定
+│       └── daily.yml                # GitHub Actions設定
 └── screenshots/
     ├── screenshot-teams.png         # Teams投稿サンプル
     └── screenshot-actions.png      # 自動実行履歴
