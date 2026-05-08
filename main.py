@@ -43,7 +43,7 @@ ESEARCH_URL = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
 EFETCH_URL  = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
 
 # 1クエリあたりの最大取得件数
-MAX_RESULTS  = 3
+MAX_RESULTS  = 5
 
 # 各テーマごとの検索クエリリスト
 SEARCH_QUERIES = [
