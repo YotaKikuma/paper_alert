@@ -4,6 +4,7 @@ import json
 import random
 import time
 import defusedxml.ElementTree as ET
+from urllib.parse import quote
 
 import requests
 from dotenv import load_dotenv
@@ -260,8 +261,8 @@ def is_already_posted(pmid: str) -> bool:
         return len(result.data) > 0
     except Exception as e:
         # Supabaseへの接続やクエリに失敗した場合はスキップ扱いにしない（安全側に倒す）
-        print(f"  [エラー] Supabase照会に失敗しました (pmid={pmid}): {e}")
-        return False
+        print(f"  [エラー] Supabase照会に失敗しました (pmid={pmid}): {type(e).__name__}")
+        raise
 
 
 def save_to_supabase(pmid: str, paper: dict) -> bool:
@@ -476,7 +477,7 @@ def build_teams_payload(paper: dict) -> dict:
     actions = []
     if url and url != "URL不明":
         doi = paper.get("doi", "")
-        link_url = f"https://doi.org/{doi}" if doi else url
+        link_url = f"https://doi.org/{quote(doi, safe='/')}" if doi else url
         actions = [
             {
                 "type":  "Action.OpenUrl",
@@ -606,7 +607,12 @@ if __name__ == "__main__":
                     continue
 
                 # Supabase重複チェック（過去の実行で投稿済みならスキップ）
-                if is_already_posted(pmid):
+                try:
+                    already_posted = is_already_posted(pmid)
+                except Exception:
+                    print(f"  [エラー] Supabase照会失敗のためQ{qi}の処理をスキップします")
+                    break
+                if already_posted:
                     supabase_skip_count += 1
                     continue
 

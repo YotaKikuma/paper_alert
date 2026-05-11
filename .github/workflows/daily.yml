@@ -5,6 +5,10 @@ on:
     types: [run-paper-alert]
   workflow_dispatch:
 
+concurrency:
+  group: paper-alert
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
