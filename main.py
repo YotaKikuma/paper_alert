@@ -19,13 +19,13 @@ load_dotenv()
 OPENAI_API_KEY    = os.getenv("OPENAI_API_KEY")
 TEAMS_WEBHOOK_URL = os.getenv("TEAMS_WEBHOOK_URL")
 SUPABASE_URL      = os.getenv("SUPABASE_URL")
-SUPABASE_KEY      = os.getenv("SUPABASE_KEY")
+SUPABASE_KEY      = os.getenv("SUPABASE_SERVICE_ROLE_KEY")
 
 # 必須環境変数が未設定の場合は起動直後に終了する（フェイルファスト）
 missing = [k for k, v in {
     "OPENAI_API_KEY": OPENAI_API_KEY,
     "SUPABASE_URL":   SUPABASE_URL,
-    "SUPABASE_KEY":   SUPABASE_KEY,
+    "SUPABASE_SERVICE_ROLE_KEY": SUPABASE_KEY,
 }.items() if not v]
 if missing:
     print(f"[致命的エラー] 以下の環境変数が設定されていません: {', '.join(missing)}")
