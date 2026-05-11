@@ -5,6 +5,9 @@ on:
     types: [run-paper-alert]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   TZ: 'Asia/Tokyo'
 

@@ -3,7 +3,7 @@ import os
 import json
 import random
 import time
-import xml.etree.ElementTree as ET
+import defusedxml.ElementTree as ET
 
 import requests
 from dotenv import load_dotenv
@@ -85,7 +85,7 @@ def search_pubmed(query: str, max_results: int) -> list[str]:
         "retmode": "json",
         "sort":    "pub+date",  # 新着順
     }
-    response = requests.get(ESEARCH_URL, params=params)
+    response = requests.get(ESEARCH_URL, params=params, timeout=(5, 30))
     response.raise_for_status()
 
     # 取得したJSONからIDリストを抽出
@@ -102,7 +102,7 @@ def fetch_paper_details(id_list: list[str]) -> list[dict]:
         "retmode": "xml",
         "rettype": "abstract",
     }
-    response = requests.get(EFETCH_URL, params=params)
+    response = requests.get(EFETCH_URL, params=params, timeout=(5, 30))
     response.raise_for_status()
 
     root = ET.fromstring(response.text)
