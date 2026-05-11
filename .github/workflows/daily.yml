@@ -16,6 +16,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: 発火者チェック
+        if: github.event_name != 'repository_dispatch' && github.actor != 'YotaKikuma'
+        run: |
+          echo "unauthorized"
+          exit 1
       - name: コードをチェックアウト
         uses: actions/checkout@v4
 

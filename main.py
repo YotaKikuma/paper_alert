@@ -89,7 +89,11 @@ def search_pubmed(query: str, max_results: int) -> list[str]:
     response.raise_for_status()
 
     # 取得したJSONからIDリストを抽出
-    id_list = response.json()["esearchresult"]["idlist"]
+    try:
+        id_list = response.json()["esearchresult"]["idlist"]
+    except KeyError:
+        print(f"  [警告] PubMedレスポンスの形式が想定外でした。スキップします。")
+        return []
     return id_list
 
 
@@ -176,11 +180,13 @@ SYSTEM_PROMPT = """あなたは構造生物学の論文を読む研究者アシ�
 
 def build_user_prompt(paper: dict) -> str:
     """ユーザーメッセージとして渡すプロンプトを構築する"""
+    title = paper['title'].replace('<<<USER_DATA>>>', '').replace('<<<END>>>', '')
+    abstract = paper['abstract'].replace('<<<USER_DATA>>>', '').replace('<<<END>>>', '')
     return f"""以下の論文を読み、指定のJSONキーで回答してください。
 
 ## 論文情報
-タイトル: <<<USER_DATA>>>{paper['title']}<<<END>>>
-アブストラクト: <<<USER_DATA>>>{paper['abstract']}<<<END>>>
+タイトル: <<<USER_DATA>>>{title}<<<END>>>
+アブストラクト: <<<USER_DATA>>>{abstract}<<<END>>>
 
 ## 出力するJSONのキーと内容
 - title_ja  : タイトルの日本語訳
@@ -534,11 +540,12 @@ def post_to_teams(paper: dict) -> bool:
 
     except requests.exceptions.HTTPError as e:
         # Webhookからエラーレスポンスが返ってきた場合
-        print(f"  [送信失敗] HTTPエラー: {e}")
+        status = e.response.status_code if e.response is not None else "不明"
+        print(f"  [送信失敗] HTTPエラー: ステータスコード {status}")
         return False
     except requests.exceptions.RequestException as e:
         # タイムアウトやネットワーク接続エラーなどの場合
-        print(f"  [送信失敗] 接続エラー: {e}")
+        print(f"  [送信失敗] 接続エラー: {type(e).__name__}")
         return False
 
 
