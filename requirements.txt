@@ -1,4 +1,4 @@
-requests==2.33.1
+requests==2.34.2
 python-dotenv==1.2.2
 openai==2.36.0
 supabase==2.10.0
